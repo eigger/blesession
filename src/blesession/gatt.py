@@ -19,7 +19,7 @@ from bleak import BleakClient
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.exc import BleakError
 
-from .errors import GattMismatch
+from .errors import GattMismatch, GattMissing
 
 ATT_OVERHEAD = 3
 """Bytes of an ATT write that are not payload: opcode and handle."""
@@ -93,12 +93,12 @@ def characteristic_or_raise(
     try:
         service = client.services.get_service(service_uuid)
         if service is None:
-            raise GattMismatch(f"{label} service {service_uuid} is missing")
+            raise GattMissing(f"{label} service {service_uuid} is missing")
         char = service.get_characteristic(char_uuid)
     except BleakError as exc:
         raise GattMismatch(f"{label} GATT lookup failed: {exc}", retryable=True) from exc
     if char is None:
-        raise GattMismatch(f"{label} characteristic {char_uuid} is missing")
+        raise GattMissing(f"{label} characteristic {char_uuid} is missing")
     missing = [prop for prop in properties if prop not in char.properties]
     if missing:
         raise GattMismatch(

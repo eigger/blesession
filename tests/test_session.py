@@ -1117,3 +1117,65 @@ async def test_a_drop_is_noted_whatever_the_block_raised(client, clock):
             c.drop()
             raise RuntimeError("boom")
     assert trace.facts["dropped_after_s"] == 7.0
+
+
+@pytest.mark.parametrize("persistent", [False, True])
+async def test_missing_gatt_reconnects_once_before_yield(monkeypatch, persistent):
+    from blesession import GattMissing, validated_session
+
+    trace = SessionTrace()
+    clients = []
+
+    async def connect(*args, **kwargs):
+        if clients:
+            assert len(clients) == 1 and clients[0].disconnects == 1
+            assert kwargs["use_services_cache"] is False
+            assert "cached_services" not in kwargs
+        else:
+            assert kwargs["cached_services"]
+        assert kwargs["max_attempts"] == 2
+        clients.append(FakeClient())
+        return clients[-1]
+
+    def validate(client):
+        if persistent or client is clients[0]:
+            raise GattMissing("missing")
+
+    monkeypatch.setattr(session_mod, "establish_connection", connect)
+    try:
+        async with validated_session(
+            FakeDevice(), validate, trace=trace, max_attempts=2, cached_services=object()
+        ) as client:
+            assert not persistent and client is clients[1]
+    except GattMissing as exc:
+        assert persistent and not exc.retryable
+    assert trace.failed_stage == ("session" if persistent else None)
+    assert [c.disconnects for c in clients] == [1, 1]
+    assert trace.facts["gatt_cache_retry"]
+    assert trace.facts["gatt_cache_recovered"] is not persistent
+
+
+@pytest.mark.parametrize("case", ["property", "body", "uncached"])
+async def test_validation_does_not_replay(client, case):
+    from blesession import GattMismatch, GattMissing, validated_session
+
+    def validate(link):
+        if case == "property":
+            raise GattMismatch("lacks notify")
+        if case == "uncached":
+            raise GattMissing("missing")
+
+    with pytest.raises(GattMismatch):
+        async with validated_session(FakeDevice(), validate, use_services_cache=case != "uncached"):
+            assert case == "body"
+            raise GattMissing("after write")
+    assert client.disconnects == 1
+
+
+@pytest.mark.parametrize("kwargs", [{"keep": True}, {"client": FakeClient()}])
+async def test_validated_session_rejects_retained_links(kwargs):
+    from blesession import validated_session
+
+    with pytest.raises(ValueError, match="unretained"):
+        async with validated_session(FakeDevice(), lambda client: None, **kwargs):
+            pytest.fail("retained link was handed off")

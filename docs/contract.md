@@ -143,7 +143,26 @@ error propagates unchanged, and `guarded_write` on its own sets neither.
 
 ### 3.4 `characteristic_or_raise(client, service_uuid, char_uuid, *, properties=(), min_write_size=None, label="device")`
 
-Returns the characteristic or raises `GattMismatch` (stage `session`): the
+A missing service or characteristic raises `GattMissing`, a subclass of
+`GattMismatch`. Use `validated_session` with a synchronous, read-only check
+to recover before sending any commands. For example,
+
+```python
+def validate(client):
+    characteristic_or_raise(client, SERVICE_UUID, WRITE_UUID)
+
+async with validated_session(device, validate, trace=trace) as client:
+    await send(client)
+```
+
+Only a `GattMissing` from the check triggers a reconnect. The first link
+closes before discovery retries once with `use_services_cache=False` and
+no supplied cached services. The trace records `gatt_cache_retry` and
+`gatt_cache_recovered` (whether the second check passed). A caller already
+bypassing the cache gets one check. The body runs at most once. Retained
+links (`client` or `keep=True`) are unsupported.
+
+`characteristic_or_raise` returns the characteristic or raises `GattMismatch` (stage `session`): the
 service or characteristic is missing, a required property is absent, the write
 size is too small, or the lookup itself failed. A missing service,
 characteristic or required property is final (`retryable=False`); a too-small write
