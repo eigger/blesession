@@ -22,6 +22,7 @@ from .errors import (
     ConnectFailed,
     DeviceError,
     GattMismatch,
+    GattMissing,
     NotificationTimeout,
     SessionDropped,
     Unreachable,
@@ -43,7 +44,7 @@ from .report import (
     fallback_report,
     report_attempt,
 )
-from .session import DISCONNECT_TIMEOUT_S, ble_session, dropped_event, still_up
+from .session import DISCONNECT_TIMEOUT_S, ble_session, dropped_event, still_up, validated_session
 from .subscribe import (
     NOTIFY_ATTEMPTS,
     STOP_NOTIFY_TIMEOUT_S,
@@ -53,7 +54,7 @@ from .subscribe import (
 from .trace import SessionTrace, traced
 from .transfer import WRITE_TIMEOUT_S, guarded_write, write_chunks
 
-__version__ = "0.10.0"
+__version__ = "0.11.0"
 """The one place the version is written; pyproject.toml reads it."""
 
 __all__ = [
@@ -71,6 +72,7 @@ __all__ = [
     "DeviceError",
     "Failure",
     "GattMismatch",
+    "GattMissing",
     "Kind",
     "LinkInfo",
     "NotificationTimeout",
@@ -103,6 +105,7 @@ __all__ = [
     "start_notify_with_recovery",
     "stop_notify_best_effort",
     "still_up",
+    "validated_session",
     "traced",
     "write_chunks",
     "write_limit",

@@ -91,6 +91,10 @@ class GattMismatch(BleSessionError):
     retryable = False
 
 
+class GattMissing(GattMismatch):
+    """A required service or characteristic is absent from the discovered table."""
+
+
 class DeviceError(BleSessionError):
     """The device answered, and the answer was an error.
 

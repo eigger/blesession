@@ -16,7 +16,7 @@ from bleak.backends.device import BLEDevice
 from bleak_retry_connector import close_stale_connections_by_address, establish_connection
 
 from . import stages
-from .errors import ConnectFailed, error_text
+from .errors import ConnectFailed, GattMissing, error_text
 from .gatt import _reported_mtu
 from .link import probe_link
 from .trace import SessionTrace
@@ -299,6 +299,42 @@ async def ble_session(
                 # dead where `still_up()` looks (a reused link keeps its own
                 # event, not this call's).
                 (dropped_event(client) or dropped).set()
+
+
+@contextlib.asynccontextmanager
+async def validated_session(
+    ble_device: BLEDevice,
+    validate: Callable[[BleakClient], None],
+    *,
+    trace: SessionTrace | None = None,
+    **kwargs: Any,
+) -> AsyncIterator[BleakClient]:
+    """Check required GATT entries before handing a fresh connection to the caller.
+
+    The synchronous, read-only check may raise GattMissing to request one
+    reconnect without the Bleak services cache. Never replay the caller's
+    block. Options are forwarded to ble_session except for retained links.
+    """
+    if kwargs.get("keep") or kwargs.get("client") is not None:
+        raise ValueError("validated_session requires a fresh, unretained connection")
+    trace = trace if trace is not None else SessionTrace()
+    refresh = False
+    while True:
+        async with ble_session(ble_device, trace=trace, **kwargs) as client:
+            try:
+                validate(client)
+            except GattMissing:
+                if refresh or not kwargs.get("use_services_cache", True):
+                    raise
+                trace.note(gatt_cache_retry=True, gatt_cache_recovered=False)
+                kwargs.pop("cached_services", None)
+                kwargs["use_services_cache"] = False
+                refresh = True
+                continue
+            if refresh:
+                trace.note(gatt_cache_recovered=True)
+            yield client
+            return
 
 
 def _tidy(message: str, address: str) -> str:

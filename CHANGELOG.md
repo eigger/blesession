@@ -13,7 +13,13 @@ so any change to them is at least a minor bump and is listed here.
 
 ## [Unreleased]
 
+## [0.11.0] — 2027-01-02
+
 ### Added
+
+- `validated_session` retries discovery once without the Bleak services cache
+  when a preflight check raises `GattMissing`, a subclass of `GattMismatch`.
+  The session body runs at most once.
 
 - Dependabot pull requests automatically enter squash auto-merge after required
   checks, with merged pull request branches deleted by the repository setting.
